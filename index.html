@@ -473,6 +473,7 @@ function renderHome(){
     pill("wrong","错题集", wrongN+" 题待攻克", wrongN?'<span class="badge">'+wrongN+"</span>":"")+
     pill("fav","收藏夹", favN+" 题已收藏", "")+
     pill("custom","智能组卷", "按范围、题型、数量自由组卷", "")+
+    pill("search","站内搜索", "按题干关键词搜题，点入答题", "")+
     pill("stats","刷题记录", "累计 "+s.c+" 题 · 连续 "+st+" 天", "")+
     '</div>';
   h += '<div class="grid2" style="margin-top:.9rem">'+
@@ -482,7 +483,7 @@ function renderHome(){
   document.getElementById("view").innerHTML = h;
 }
 function pill(view, title, sub, extra){
-  var icons={wrong:"x",fav:"star",custom:"shuffle",stats:"chart"};
+  var icons={wrong:"x",fav:"star",custom:"shuffle",stats:"chart",search:"book"};
   return '<div class="pill" onclick="nav(\''+view+'\')"><div class="pi">'+svg(icons[view])+'</div>'+
     '<div class="grow"><div class="pt">'+title+'</div><div class="sub">'+sub+'</div></div>'+(extra||"")+'</div>';
 }
@@ -801,6 +802,59 @@ function renderSettings(){
     '<button class="btn ghost block" style="margin-top:.7rem" onclick="checkUpdate(true)">检查更新</button></div>';
   document.getElementById("view").innerHTML = h;
 }
+/* ================= 站内搜索（QuizPaw 新增） ================= */
+var searchState = { kw:"", type:"all", results:[], done:false, searched:false };
+var SEARCH_TYPES = { all:"全部题型", single:"单选", multi:"多选", judge:"判断", uncertain:"不定项", case:"案例" };
+function renderSearch(){
+  topbar("站内搜索", true);
+  var h = '<div class="card"><div class="row" style="gap:.5rem">' +
+    '<input id="searchKw" class="grow" style="padding:.6rem;border:1px solid var(--line,#ddd);border-radius:8px;background:var(--card,#fff);color:inherit" placeholder="输入题干关键词" value="'+esc(searchState.kw)+'" onkeydown="if(event.key===\'Enter\')doSearch()">' +
+    '<select id="searchType" style="padding:.6rem;border:1px solid var(--line,#ddd);border-radius:8px;background:var(--card,#fff);color:inherit">' +
+    Object.keys(SEARCH_TYPES).map(function(t){ return '<option value="'+t+'"'+(searchState.type===t?' selected':'')+'>'+SEARCH_TYPES[t]+'</option>'; }).join("") +
+    '</select><button class="btn" onclick="doSearch()">搜索</button></div>' +
+    '<div class="sub" style="margin-top:.5rem">在全部试卷题干中搜索，点任意结果进入答题</div></div>';
+  if (searchState.searched){
+    h += '<div class="card"><b>'+(searchState.done ? "共找到 "+searchState.results.length+" 题" : "搜索中…已找到 "+searchState.results.length+" 题")+'</b></div>';
+    searchState.results.slice(0,100).forEach(function(r,i){
+      h += '<div class="pill" style="flex-direction:column;align-items:stretch;gap:.3rem" onclick="openSearchQ('+i+')">' +
+        '<div class="sub">'+esc(r.paperName)+' · 第'+r.no+'题 · '+(SEARCH_TYPES[r.t]||r.t)+'</div>' +
+        '<div>'+esc(stripU(r.s).replace(/<[^>]+>/g,"").slice(0,120))+'</div></div>';
+    });
+    if (searchState.done && !searchState.results.length) h += '<div class="card">没有找到相关题目，换个关键词试试</div>';
+  }
+  document.getElementById("view").innerHTML = h;
+}
+function doSearch(){
+  var kw = (document.getElementById("searchKw").value||"").trim();
+  if (!kw){ toast("请输入关键词"); return; }
+  searchState = { kw:kw, type:document.getElementById("searchType").value, results:[], done:false, searched:true };
+  refresh();
+  var ids = bankIndex.map(function(x){ return x.id; }), i = 0;
+  (function next(){
+    if (i >= ids.length){ searchState.done = true; if (app.view==="search") refresh(); return; }
+    loadPaper(ids[i++]).then(function(p){
+      p.qs.forEach(function(q){
+        if (searchState.type!=="all" && q.t!==searchState.type) return;
+        if (stripU(q.s||"").indexOf(kw) >= 0)
+          searchState.results.push({ paperId:p.id, paperName:p.name, no:q.no, t:q.t, s:q.s });
+      });
+      if (app.view==="search" && i % 10 === 0) refresh();
+      next();
+    }).catch(next);
+  })();
+}
+function openSearchQ(i){
+  var r = searchState.results[i]; if (!r) return;
+  var p = paperCache[r.paperId]; if (!p) return;
+  var list = searchState.results.filter(function(x){ return paperCache[x.paperId]; })
+    .map(function(x){ var pp = paperCache[x.paperId];
+      var q = pp.qs.find(function(y){ return y.no===x.no; }); return mkQ(pp,q); });
+  var idx = list.findIndex(function(it){ return it.paperId===r.paperId && it.no===r.no; });
+  startQuiz({ mode:"practice", title:"搜索："+searchState.kw, list:list,
+    order:list.map(function(_,j){ return j; }), idx:Math.max(idx,0),
+    answers:{}, revealed:{}, source:"search" });
+}
+
 function refresh(){
   applyTheme();
   if (app.view==="quiz" && !app.quiz){ app.view="home"; app.stack=[]; }   // 空测试态保护
@@ -814,6 +868,7 @@ function refresh(){
     case "fav": renderFav(); break;
     case "custom": renderCustom(); break;
     case "stats": renderStats(); break;
+    case "search": renderSearch(); break;
     case "settings": renderSettings(); break;
     default: renderHome();
   }
