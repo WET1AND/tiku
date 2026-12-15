@@ -966,12 +966,13 @@ function revealCurrent(){
   qz.tickSeconds=0;
   if (mastered) toast("连对 2 次，已移出错题集（已掌握）");
   else if (!ok) toast("已加入错题集");
-  // 答对自动进下一题（答错留在当前页看解析，需手动点）
+  else toast("回答正确 ✓");
+  // 答对自动进下一题（答错留在当前页看解析，需手动点）；停留 1.5 秒让「回答正确」看得清
   if (ok && settings.autoNext!==false && qz.mode==="practice" && qz.idx < qz.order.length-1){
     clearTimeout(qz._autoNext);
     qz._autoNext = setTimeout(function(){
       if (app.quiz===qz && app.view==="quiz" && qz.idx < qz.order.length-1) move(1);
-    }, 700);
+    }, 1500);
   }
 }
 function toggleExp(){ app.quiz.expOpen=!app.quiz.expOpen; refresh(); }
@@ -1134,6 +1135,9 @@ function showSheet(highlightBlank){
     (highlightBlank
       ? '<button class="btn ok block" style="margin-top:.9rem" onclick="jumpToBlank()">跳到第一道未作答</button>'
       : '')+
+    (qz.mode==="exam"
+      ? '<button class="btn bad block" style="margin-top:.6rem" onclick="exitExam()">交卷</button>'
+      : '<button class="btn ok block" style="margin-top:.6rem" onclick="finishPractice()">'+(qz.mode==="recite"?"完成背题":"完成练习")+'</button>')+
     '<button class="btn ghost block" style="margin-top:.6rem" onclick="hideModal()">关闭</button>'
   );
 }
